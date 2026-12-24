@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地下影像重建平台（原型）</title>
+<meta name="claude:search" content="地下影像重建平台的可操作原型：研究人員選資料集與模型版本、送出反演、查看逐輪紀錄與結果，專家複核模型版本。畫面以一條路線串起選版本、執行反演、驗證複核三個步驟，速度模型與誤差圖來自 Marmousi 合成資料實驗。類似科學運算的作業提交入口網站。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5a6270,#a3acb9);--line:light-dark(#e3e6eb,#2a2f38);--card:light-dark(#f6f7f9,#161a21);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}h2{font-size:26px;font-weight:800}h3{font-size:18px;font-weight:800}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button,select,input,textarea{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 18px;border-radius:22px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+select,input,textarea{min-height:44px;width:100%;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.chip{display:inline-block;padding:2px 10px;border-radius:12px;font-size:13px;font-weight:600;color:#111}
+.est{background:var(--green);color:#fff}.val{background:var(--amber)}.bad{background:var(--red);color:#fff}.bench{background:var(--blue);color:#fff}.gray{background:var(--line);color:var(--ink)}
+.note{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;padding-block:18px}
+.top h1{font-size:clamp(28px,4vw,44px);font-weight:800}
+.top p{margin:4px 0 0;color:var(--mute)}
+.role{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.role label{font-size:14px;color:var(--mute)}
+.role select{width:auto}
+.proto{background:var(--amber);color:#111;font-size:14px;padding:8px 0}
+.metro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:relative;padding:22px 0 8px}
+.metro::before{content:"";position:absolute;left:16%;right:16%;top:39px;height:10px;border-radius:5px;background:var(--blue)}
+.metro a{position:relative;text-align:center;color:var(--ink);text-decoration:none;font-weight:600;padding-bottom:6px}
+.metro a span{display:block;width:44px;height:44px;margin:0 auto 6px;border-radius:50%;border:8px solid var(--blue);background:var(--bg)}
+.metro a[aria-current=page] span{background:var(--blue)}
+.metro small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+</style>
+<header>
+  <div class="wrap top">
+    <div>
+      <h1>地下影像重建平台</h1>
+      <p>支援碳封存選址評估：不用改程式，選好資料與模型版本就能重建地底速度影像，並清楚知道哪些版本已確立、哪些結果仍待專家複核。</p>
+    </div>
+    <div class="role">
+      <label for="who">目前身分</label>
+      <select id="who">
+        <option value="u-researcher">研究使用者（王研究員）</option>
+        <option value="u-maintainer">模型維護者（鄭詠琳）</option>
+        <option value="u-expert">地球物理專家（示範帳號）</option>
+      </select>
+    </div>
+  </div>
+  <div class="proto"><div class="wrap">原型：反演過程為模擬（實際運算在國網中心執行），國網帳號與算力系統以 Stub 模擬；速度模型與誤差圖來自 Marmousi 合成資料的真實實驗。</div></div>
+  <nav class="wrap metro" aria-label="三個步驟">
+    <a href="#new-run" data-v="new-run"><span></span>1 新增反演<small>選資料集與模型版本</small></a>
+    <a href="#runs" data-v="runs"><span></span>2 作業與結果<small>進度、紀錄、比較</small></a>
+    <a href="#versions" data-v="versions"><span></span>3 模型版本與複核<small>版本確立由專家決定</small></a>
+  </nav>
+</header>
+
+<style>
+main section{padding:24px 0 48px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.f{display:grid;gap:6px;margin-bottom:14px}.f label{font-weight:600;font-size:15px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}.seg button{flex:1}
+.seg button[aria-pressed=false]{background:transparent;color:var(--ink)}
+.adv{border-top:2px solid var(--line);padding-top:12px;margin-top:6px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.panel{background:var(--card);border-radius:14px;padding:18px}
+.msg{padding:10px 12px;border-radius:8px;margin:8px 0;font-size:15px}
+.msg.err{background:color-mix(in srgb,var(--red) 14%,transparent);border-left:0}
+.msg.ok{background:color-mix(in srgb,var(--green) 16%,transparent)}
+.msg.warn{background:color-mix(in srgb,var(--amber) 22%,transparent)}
+.gpu .bar{display:grid;grid-template-columns:3.2em minmax(0,1fr) 11em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.gpu i{display:block;height:14px;background:var(--blue);border-radius:3px}
+pre{background:var(--card);padding:12px;border-radius:8px;font-size:13px;white-space:pre-wrap;word-break:break-all}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+</style>
+<main class="wrap">
+<section id="v-new-run" hidden>
+  <div class="grid2">
+    <div>
+      <h2>新增反演</h2>
+      <p class="note">標準模式只需要選三件事，其餘使用模型版本提供的預設值；進階模式才顯示研究參數。</p>
+      <div class="f"><label for="ds">資料集</label>
+        <select id="ds"></select>
+        <span class="note" id="dsinfo"></span></div>
+      <div class="f"><label for="ver">模型版本</label>
+        <select id="ver"></select><span class="note" id="verinfo"></span></div>
+      <div class="f"><label for="gpus">GPU 數</label>
+        <select id="gpus"><option>1</option><option>2</option><option>4</option><option>8</option></select></div>
+      <div class="f"><label>模式</label>
+        <div class="seg"><button type="button" id="mStd" aria-pressed="true">標準（預設）</button><button type="button" id="mAdv" aria-pressed="false">進階</button></div></div>
+      <div class="adv" id="adv" hidden>
+        <div class="row2">
+          <div class="f"><label for="mode">訓練模式</label><select id="mode"><option value="both">both（Adam → L-BFGS）</option><option value="adam_only">adam_only</option><option value="lbfgs_only">lbfgs_only（接續 Adam 檢查點）</option></select></div>
+          <div class="f" id="fAdam"><label for="adam">Adam 輪數</label><input id="adam" type="number" value="500" min="1"></div>
+          <div class="f" id="fStop"><label for="stop">L-BFGS 停止方式</label><select id="stop"><option value="dynamic">依收斂判準自動停止</option><option value="fixed">固定輪數</option></select></div>
+          <div class="f" id="fFixed" hidden><label for="fixed">L-BFGS 固定輪數</label><input id="fixed" type="number" value="50" min="1"></div>
+          <div class="f" id="fFtol"><label for="ftol">收斂門檻（相對變化）</label><input id="ftol" type="number" value="0.001" step="0.0001"></div>
+          <div class="f" id="fPat"><label for="pat">連續達標輪數</label><input id="pat" type="number" value="5" min="1"></div>
+          <div class="f" id="fCap"><label for="cap">安全上限（輪）</label><input id="cap" type="number" value="500" min="1"></div>
+          <div class="f"><label for="seed">seed</label><input id="seed" type="number" value="42"></div>
+        </div>
+        <p class="note">判準形式（目標函數相對變化）依 Nocedal &amp; Wright；門檻 1e-3 與連續 5 輪是經驗值：診斷執行中收斂附近的相對變化約有 1.3–3.0×10⁻³ 的起伏，門檻訂在其下；連續 5 輪排除偶然下降。未系統性測試其他門檻。改了預設值會標註「非預設設定」。</p>
+      </div>
+      <div class="f"><label for="sc">示範情境（模擬）</label>
+        <select id="sc"><option value="ok">正常執行</option><option value="engine">L-BFGS 第 6 輪引擎出錯</option><option value="nan">L-BFGS 第 3 輪損失為 NaN</option><option value="submit">國網排程系統拒絕送出</option><option value="noresp_yes">國網沒有回應（其實已送上去）</option><option value="noresp_no">國網沒有回應（沒有送上去）</option><option value="integrity">國網上的程式被改過（雜湊不符）</option><option value="down">執行期間平台中斷</option><option value="oom">L-BFGS 第 4 輪 GPU 記憶體不足</option><option value="timeout">L-BFGS 第 8 輪逾時</option></select></div>
+      <div class="actions"><button id="go" type="button">送出反演</button><button id="mkS" class="ghost" type="button">產生 Slurm 範例腳本</button></div>
+      <details class="panel" id="dsReg" style="margin-top:18px"><summary><b>登錄自己的資料集</b>（只登記路徑與雜湊，不上傳資料）</summary>
+        <div class="row2" style="margin-top:12px">
+          <div class="f"><label for="nId">資料集編號</label><input id="nId" value="DS-MY-SYN"></div>
+          <div class="f"><label for="nName">名稱</label><input id="nName" value="自建合成模型（含斷層）"></div>
+          <div class="f"><label for="nType">類型</label><select id="nType"><option value="synthetic">合成（有真值）</option><option value="real">真實（無真值）</option></select></div>
+          <div class="f"><label for="nPath">國網上的路徑</label><input id="nPath" value="nano5:/home/<user>/data/my_model.segy"></div>
+          <div class="f"><label for="nSha">資料檔雜湊</label><input id="nSha" value="sha256:3f9a…"></div>
+          <div class="f"><label for="nShots">炮數</label><input id="nShots" type="number" value="22"></div>
+          <div class="f"><label for="nGrid">網格（列x行）</label><input id="nGrid" value="116x227"></div>
+          <div class="f"><label for="nGeo">接收器幾何</label><select id="nGeo"><option value="full_coverage">接收器全覆蓋</option><option value="limited_offset_120ch">有限偏移距（120 頻道浮纜）</option></select></div>
+        </div>
+        <button id="nGo" type="button">登錄</button><div id="nOut"></div>
+      </details>
+    </div>
+    <div>
+      <div class="panel" aria-live="polite">
+        <h3>送出前檢查</h3>
+        <div id="check"></div>
+        <h3 style="margin-top:16px">時間粗估</h3>
+        <div id="est"></div>
+      </div>
+      <div class="panel gpu" style="margin-top:16px">
+        <h3>GPU 實測參考</h3>
+        <p class="note">Nano5，Adam 500 ／ L-BFGS 固定 50 輪，22 炮，只測過這一組設定。GPU 時數＝張數×耗時，1 顆最省；加速最多 1.17 倍，8 顆反而變慢。GPU 數不同也可能影響結果。</p>
+        <div id="gpuBars"></div>
+      </div>
+      <div id="slurm" hidden style="margin-top:16px"><div class="actions" style="margin:0 0 8px"><button id="cpS" class="ghost" type="button">複製腳本</button></div><pre id="slurmTxt"></pre></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.runs{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px}
+@media(max-width:820px){.runs{grid-template-columns:minmax(0,1fr)}}
+.rl button{display:block;width:100%;text-align:left;border-radius:10px;margin-bottom:8px;background:var(--card);color:var(--ink);border:2px solid transparent;height:auto;padding:10px 12px}
+.rl button[aria-current=true]{border-color:var(--blue)}
+.rl b{display:block}.rl span{font-size:13px;color:var(--mute)}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+@media(max-width:700px){.figs{grid-template-columns:minmax(0,1fr)}}
+.figs img{width:100%;border-radius:6px;background:#fff}.figs figcaption{font-size:13px;color:var(--mute)}
+.figs figure{margin:0}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.kv div{background:var(--card);border-radius:10px;padding:10px}.kv small{display:block;color:var(--mute);font-size:13px}.kv b{font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+svg{display:block;width:100%;height:220px}
+.cmp{margin-top:18px}
+</style>
+<section id="v-runs" hidden>
+  <div class="runs">
+    <div class="rl"><h2>作業</h2><p class="note">第一筆是研究中的真實實驗；其他是你在本頁送出的模擬執行。</p><div id="list"></div></div>
+    <div id="detail"></div>
+  </div>
+</section>
+
+<style>
+.vers{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:14px 0}
+.life{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;font-size:13px}
+.life span{padding:2px 8px;border-radius:10px;border:1.5px solid var(--line)}
+.life span.on{border-color:var(--blue);background:var(--blue);color:#fff}
+</style>
+<section id="v-versions" hidden>
+  <h2>模型版本與複核</h2>
+  <p class="note">版本生命週期：草稿 → 驗證中 → 已確立 → 停用。從驗證中到已確立必須由地球物理專家複核；不能複核自己登錄的版本。</p>
+  <div class="vers" id="vers"></div>
+  <div class="panel" id="rev"></div>
+  <h3 style="margin-top:20px">複核紀錄</h3>
+  <div id="revlog" class="scroll"></div>
+  <h3 style="margin-top:18px">稽核紀錄（最近 12 筆）</h3>
+  <div id="audit" class="scroll"></div>
+</section>
+</main>
+
+<script src="platform_core.js"></script>
+<script>
+{
+const C = PlatformCore, P = C.createPlatform();
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST = {established:['已確立','est'],validating:['驗證中','val'],draft:['草稿','gray'],retired:['停用','gray']};
+const RS = {benchmark:['基準測試結果','bench'],pending:['待確認，不得作為定論','val'],adopted:['已採用','est'],rejected:['已退回','bad']};
+const RUNST = {completed:'已完成',failed:'失敗',interrupted:'中斷',running:'執行中',queued:'排隊中',submit_failed:'送出失敗',submit_unknown:'送出結果不明'};
+const CONV = {converged:'收斂（連續達標）',converged_gtol:'收斂（梯度門檻）',stopped_at_cap:'達安全上限停止',fixed_iterations:'固定輪數',converged_adam_only:'只跑 Adam'};
+let adv = false, curves = null, sel = 'REAL';
+
+// 研究中的真實實驗（補充收斂實驗 Adam 500，報告書表 4-3）
+const REAL = { id:'REAL', title:'研究實測：補充實驗 Adam 500', status:'completed', config:{dataset_id:'DS-MARMOUSI-CROP',version_id:'PGNN-v1',mode:'both',adam_iters:500,lbfgs_stop:'dynamic',ftol:0.001,patience:5,safety_cap:500,gpus:'未記錄',seed:42},
+  host:'未記錄', code_sha256:'未記錄', dataset_sha256:'未記錄', packages:{torch:'未記錄',deepwave:'未記錄'}, result:{status:'benchmark'}, convergence_status:'converged' };
+
+function who(){ return $('who').value; }
+let KEYN = 0; function newKey(){ return 'ui-' + Date.now() + '-' + (++KEYN); }
+function input(){
+  const a = {};
+  if (adv){ a.mode=$('mode').value; a.adam_iters=+$('adam').value; a.lbfgs_stop=$('stop').value; a.lbfgs_fixed_iters=+$('fixed').value; a.ftol=+$('ftol').value; a.patience=+$('pat').value; a.safety_cap=+$('cap').value; }
+  const i = { dataset_id:$('ds').value, version_id:$('ver').value, gpus:+$('gpus').value, advanced:a };
+  if (adv) i.seed=+$('seed').value;
+  return i;
+}
+function fillDatasets(){
+  const cur = $('ds').value;
+  $('ds').innerHTML = P.datasets.map(d => `<option value="${esc(d.id)}">${esc(d.name)}（${d.type==='synthetic'?'合成':'真實'}，${d.has_truth?'有真值':'無真值'}）</option>`).join('');
+  if (cur && P.datasets.some(d=>d.id===cur)) $('ds').value = cur;
+}
+function fillVersions(){
+  const cur = $('ver').value;
+  $('ver').innerHTML = P.versions.map(v => `<option value="${esc(v.id)}">${esc(v.id)}｜${ST[v.status][0]}｜${esc(v.description)}</option>`).join('');
+  if (cur) $('ver').value = cur;
+}
+function check(){
+  const ds = P.datasets.find(d=>d.id===$('ds').value), v = P.versions.find(x=>x.id===$('ver').value);
+  $('dsinfo').textContent = `擁有者：${ds.owner}｜位置：${ds.path}（只登記路徑，不上傳）`;
+  $('verinfo').textContent = v.established_note ? v.established_note : '驗證中：只有模型維護者能執行基準測試';
+  const m = $('mode').value, dyn = $('stop').value==='dynamic';
+  $('fAdam').hidden = m==='lbfgs_only'; $('fStop').hidden = m==='adam_only';
+  $('fFixed').hidden = m==='adam_only' || dyn; ['fFtol','fPat','fCap'].forEach(id => $(id).hidden = m==='adam_only' || !dyn);
+  const r = C.validate(P, who(), input());
+  let h = r.errors.length ? r.errors.map(e => `<div class="msg err"><b>${esc(e.msg)}</b>${e.details?'<br>'+e.details.map(esc).join('<br>'):''}${e.hint?'<br><span class="note">'+esc(e.hint)+'</span>':''}</div>`).join('')
+    : '<div class="msg ok">設定通過檢查，可以送出。</div>';
+  if (r.config && r.config.overrides.length) h += `<div class="msg warn">非預設設定：${r.config.overrides.map(esc).join('、')}。結果會標註非預設設定。</div>`;
+  $('check').innerHTML = h;
+  const e = r.estimate || C.estimate(C.buildConfig(P, input()));
+  $('est').innerHTML = `<div class="msg ${e.exceeds_limit?'warn':'ok'}"><b>粗估：${e.hours==null?'無法事先估計':e.hours+' 小時'}</b>（作業申請 6 小時，可依國網分區上限調高）<br><span class="note">${esc(e.basis)}</span>${e.suggestion?'<br>'+esc(e.suggestion):''}</div>`;
+  $('go').disabled = !r.ok;
+}
+function gpuBars(){
+  $('gpuBars').innerHTML = '<p class="note">GPU 時數（張數×耗時）</p>' + C.GPU_TABLE.map(r => { const gh = +(r.gpus*r.hours).toFixed(1); return `<div class="bar"><span>${r.gpus} 顆</span><i style="width:${gh/50.4*100}%"></i><span>${gh}（耗時 ${r.hours} 時）</span></div>`; }).join('');
+}
+
+// 作業與結果
+function runsAll(){ return [REAL].concat(P.runs.slice().reverse()); }
+function renderList(){
+  $('list').innerHTML = runsAll().map(r => `<button type="button" data-id="${esc(r.id)}" aria-current="${r.id===sel}"><b>${esc(r.id==='REAL'?r.title:r.id+'（模擬）')}</b><span>${esc(r.config.version_id)}｜${RUNST[r.status]}${r.result?'｜'+RS[r.result.status][0]:''}</span></button>`).join('');
+}
+function chartSVG(id, series, labels, ylab, ycap){
+  const svg = $(id); if (!svg) return;
+  const draw = () => { const W = svg.clientWidth || 600, H = 220, l = 48, b = 28, t = 10, r = 12;
+    const all = series.flatMap(s=>s.d), mx = ycap ? Math.min(ycap, Math.max(...all)) : Math.max(...all), mn = Math.min(...all), n = Math.max(...series.map(s=>s.d.length+(s.o||0)));
+    if (mx===mn){ } const x = i => l + (W-l-r)*i/(n-1||1), y = v => t + (H-t-b)*(1-(Math.min(v,mx)-mn)/((mx-mn)||1));
+    let g = '';
+    [mn,(mn+mx)/2,mx].forEach(v => g += `<text x="4" y="${y(v)+4}" font-size="11" fill="currentColor">${v.toFixed(v<1?4:0)}</text><line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".12"/>`);
+    series.forEach(s => g += `<polyline fill="none" stroke="${s.c}" stroke-width="2.5" points="${s.d.map((v,i)=>x(i+(s.o||0)).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/>`);
+    labels.forEach(([i,txt]) => g += `<text x="${Math.min(x(i),W-150)}" y="${H-8}" font-size="12" fill="currentColor">${esc(txt)}</text>`);
+    svg.innerHTML = g; };
+  draw(); const ro = new ResizeObserver(draw); ro.observe(svg);
+}
+function recTable(r){
+  const c = r.config;
+  return `<table class="stack"><thead><tr><th>項目</th><th>內容</th></tr></thead><tbody>
+  <tr><td>資料集／版本</td><td>${esc(c.dataset_id)}／${esc(c.version_id)}</td></tr>
+  <tr><td>參數</td><td>mode=${esc(c.mode)}，Adam=${esc(c.adam_iters)}，L-BFGS=${esc(c.lbfgs_stop)}，門檻=${esc(c.ftol)}，連續=${esc(c.patience)}，上限=${esc(c.safety_cap)}</td></tr>
+  <tr><td>硬體</td><td>${esc(r.host)}，GPU ${esc(c.gpus)}，seed ${esc(c.seed)}${r.slurm_job_id?'，Slurm '+esc(r.slurm_job_id):''}</td></tr>
+  <tr><td>程式雜湊</td><td>${esc(r.code_sha256)}</td></tr>
+  ${r.dataset_sha256?`<tr><td>資料檔雜湊</td><td>${esc(r.dataset_sha256)}</td></tr>`:''}
+  ${r.timing&&r.timing.total_s!=null?`<tr><td>耗時（模擬，由逐輪加總）</td><td>Adam ${esc(r.timing.adam_s==null?'—':r.timing.adam_s+' 秒')}，L-BFGS ${esc(r.timing.lbfgs_s==null?'—':r.timing.lbfgs_s+' 秒')}，總計 ${esc(r.timing.total_s)} 秒</td></tr>`:''}
+  ${r.checkpoint?`<tr><td>檢查點</td><td>${esc(r.checkpoint)}</td></tr>`:''}
+  </tbody></table>`;
+}
+function renderDetail(){
+  const r = runsAll().find(x=>x.id===sel) || REAL;
+  let h = `<h2>${esc(r.id==='REAL'?r.title:r.id+'（模擬執行）')}</h2>`;
+  const rs = r.result ? RS[r.result.status] : null;
+  h += `<p>${rs?`<span class="chip ${rs[1]}">${rs[0]}</span> `:''}<span class="chip gray">${RUNST[r.status]}</span> <span class="chip gray">停止原因：${esc(CONV[r.convergence_status]||'—')}</span></p>`;
+  if (r.id==='REAL'){
+    h += `<div class="kv"><div><small>Adam 500 輪後</small><b>153.08 m/s</b></div><div><small>L-BFGS 自動停止</small><b>第 219 輪</b></div><div><small>最終 MAE</small><b>129.63 m/s</b></div><div><small>L-BFGS 改善</small><b>−23.45 m/s</b></div></div>
+    <div class="figs"><figure><img src="assets/vp_true.png" alt="真實速度模型"><figcaption>真值（Marmousi 裁切區域）</figcaption></figure><figure><img src="assets/vp_final.png" alt="反演後速度模型"><figcaption>反演結果</figcaption></figure><figure><img src="assets/err_final.png" alt="誤差圖"><figcaption>絕對誤差：集中在深部高速層邊界</figcaption></figure></div>
+    <h3>逐輪 MAE（Adam 500 輪 → L-BFGS 219 輪）</h3><p class="note">縱軸為 MAE（m/s），截在 260 以下以看清後段（Adam 初期誤差很大）。</p><svg id="curve" role="img" aria-label="MAE 隨輪數下降"></svg>
+    <p class="note">合成資料有真值，所以結果標為「基準測試結果」，用途是當作模型版本的證據，不進入採用流程。原實驗沒有記錄 GPU 數、主機與程式雜湊（報告書：現已不可考），正是平台要自動記錄的原因。</p>`;
+  } else {
+    h += `<p class="note">模擬執行：畫面只示範流程與紀錄，不產生速度影像。</p>`;
+    if (r.errors.length) h += r.errors.map(e=>`<div class="msg err">錯誤事件：${e.iter?'L-BFGS 第 '+esc(e.iter)+' 輪｜':''}${esc(e.type)}｜${esc(e.message)}</div>`).join('');
+    if (r.status==='submit_unknown') h += `<div class="msg warn">國網沒有回應，不確定作業有沒有建立。重送前要先查詢國網上有沒有同名作業（${esc(r.slurm_job_name)}），避免同一份工作跑兩次。<button id="recon" type="button" style="margin-left:8px">向國網查詢同名作業</button></div>`;
+    if (r.status==='submit_failed') h += `<div class="msg warn">確定沒有送上國網。可以用新的送出鍵重送，新作業會連回這一筆。<button id="retry" type="button" style="margin-left:8px">重送</button></div>`;
+    if (r.status==='running') h += `<div class="msg warn">平台和國網失去聯繫，作業仍顯示執行中。狀態同步會定期向國網查詢；也可以手動同步。<button id="sync" type="button" style="margin-left:8px">同步國網狀態</button></div>`;
+    if (r.result && r.result.mae_mps!=null) h += `<div class="msg ok">基準測試 MAE（模擬數值）：${esc(r.result.mae_mps)} m/s${r.config.overrides.length?'｜有覆寫進階參數，不能當作版本確立的證據':''}</div>`;
+    if (r.status==='completed'){ const vr = C.verifyRun(r); h += `<div class="msg ${vr.consistent?'ok':'err'}">平台核對：${vr.consistent?'逐輪紀錄與回報的停止原因一致（'+vr.rounds+' 輪）':esc(vr.issues.join('；'))}</div>`; }
+    const lb = r.iterations.filter(x=>x.phase==='L-BFGS');
+    h += `<div class="kv"><div><small>Adam 逐輪紀錄</small><b>${C.completedRounds(r,'Adam')} 筆</b></div><div><small>L-BFGS 已完成輪數</small><b>${C.completedRounds(r)}</b></div><div><small>L-BFGS 逐輪紀錄</small><b>${lb.length} 筆</b></div><div><small>粗估</small><b>${r.estimate.hours==null?'可能超時':r.estimate.hours+' 時'}</b></div></div>`;
+    if (r.status==='interrupted' && r.checkpoint) h += `<div class="msg warn">作業中斷。已有 Adam 檢查點，可只重跑 L-BFGS。<button id="resume" type="button" style="margin-left:8px">從檢查點重跑 L-BFGS</button></div>`;
+    if (lb.length) h += `<h3>L-BFGS 相對變化與連續達標輪數</h3><svg id="curve" role="img" aria-label="相對變化"></svg>
+      <div class="scroll"><table><thead><tr><th>輪</th><th>相對變化</th><th>連續達標</th><th>該輪耗時</th></tr></thead><tbody>${lb.slice(-8).map(x=>`<tr><td>${x.iter}</td><td>${x.rel_change===Infinity?'—（第一輪無前一輪可比）':x.rel_change}</td><td>${x.streak}</td><td>${x.duration_s} 秒</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  h += `<h3 style="margin-top:16px">執行紀錄</h3>${recTable(r)}`;
+  const others = runsAll().filter(x=>x.id!==r.id);
+  h += `<div class="cmp panel"><h3>比較</h3><div class="f"><label for="cmpSel">和另一次執行比較</label><select id="cmpSel"><option value="">選擇一次執行</option>${others.map(o=>`<option value="${esc(o.id)}">${esc(o.id==='REAL'?o.title:o.id)}</option>`).join('')}</select></div><div id="cmpOut"></div></div>`;
+  $('detail').innerHTML = h;
+  if (r.id==='REAL' && curves) chartSVG('curve', [{d:curves.adam,c:'#0a5cff'},{d:curves.lbfgs,c:'#e6261f',o:curves.adam.length}], [[0,'Adam（藍）'],[curves.adam.length,'L-BFGS（紅）']], 'MAE (m/s)', 260);
+  else if (r.iterations && r.iterations.some(x=>x.phase==='L-BFGS')){ const lb = r.iterations.filter(x=>x.phase==='L-BFGS'); chartSVG('curve', [{d:lb.slice(1).map(x=>x.rel_change),c:'#0a5cff'}], [[0,'L-BFGS 輪數 →']], '相對變化'); }
+  $('cmpSel').onchange = () => { const o = runsAll().find(x=>x.id===$('cmpSel').value); if (!o){ $('cmpOut').innerHTML=''; return; }
+    const c = C.compare(r, o);
+    $('cmpOut').innerHTML = `<div class="msg ${c.same_conditions?'ok':'warn'}">${esc(c.note)}</div>` + (c.diffs.length?`<table><thead><tr><th>欄位</th><th>${esc(r.id)}</th><th>${esc(o.id)}</th></tr></thead><tbody>${c.diffs.map(d=>`<tr><td>${esc(d.field)}</td><td>${esc(d.a)}</td><td>${esc(d.b)}</td></tr>`).join('')}</tbody></table>`:''); };
+  const rb = $('resume'); if (rb) rb.onclick = () => { const res = C.submit(P, r.submitted_by, { dataset_id:r.config.dataset_id, version_id:r.config.version_id, gpus:r.config.gpus, advanced:{mode:'lbfgs_only'}, parent_run_id:r.id }, {}, newKey()); if (res.ok){ sel = res.run.id; renderRuns(); } };
+  const rc = $('recon'); if (rc) rc.onclick = () => { C.reconcileSubmit(P, r.id); renderRuns(); };
+  const rt = $('retry'); if (rt) rt.onclick = () => { const i = { dataset_id:r.config.dataset_id, version_id:r.config.version_id, gpus:r.config.gpus, advanced:{}, retry_of:r.id };
+    r.config.overrides.forEach(k => i.advanced[k] = r.config[k]); const res = C.submit(P, r.submitted_by, i, {}, newKey()); if (res.ok){ sel = res.run.id; renderRuns(); } };
+  const sy = $('sync'); if (sy) sy.onclick = () => { C.syncStatus(P); renderRuns(); };
+}
+function renderRuns(){ renderList(); renderDetail(); }
+
+// 模型版本與複核
+function benchCount(id){ return C.benchmarkEvidence(P, id).length; }
+function renderVersions(){
+  const order = ['draft','validating','established','retired'];
+  $('vers').innerHTML = P.versions.map(v => `<div class="panel"><h3>${esc(v.id)} <span class="chip ${ST[v.status][1]}">${ST[v.status][0]}</span></h3><p>${esc(v.description)}</p>
+    <div class="life">${order.map(s=>`<span class="${s===v.status?'on':''}">${ST[s][0]}</span>`).join('')}</div>
+    <p class="note">登錄者：${esc(C.USERS[v.registered_by].name)}。${esc(v.established_note || '程式已實作，尚未跑實驗驗證；只有模型維護者能執行基準測試。')}</p>
+    <p class="note">可當作確立證據的基準測試：${benchCount(v.id)} 筆（基準資料集、預設參數、沒有覆寫）${v.status==='validating'&&!benchCount(v.id)?'，確立前至少要有 1 筆':''}${benchCount(v.id)?'｜MAE '+C.benchmarkEvidence(P,v.id).map(r=>r.result.mae_mps+' m/s（模擬）').join('、'):''}</p>
+    ${who()==='u-maintainer' && v.status==='draft' ? `<button type="button" class="ghost vact" data-id="${esc(v.id)}" data-to="validating">送驗證</button>` : ''}
+    ${who()==='u-maintainer' && (v.status==='validating'||v.status==='established') ? `<div class="f" style="margin-top:8px"><label for="rt-${esc(v.id)}">停用理由</label><input id="rt-${esc(v.id)}"></div><button type="button" class="ghost vact" data-id="${esc(v.id)}" data-to="retired">停用</button>` : ''}
+    <div id="vo-${esc(v.id)}"></div></div>`).join('');
+  document.querySelectorAll('.vact').forEach(b => b.onclick = () => { const id = b.dataset.id, to = b.dataset.to;
+    const x = C.changeVersionStatus(P, who(), id, to, to==='retired' ? $('rt-'+id).value : null);
+    if (!x.ok) { $('vo-'+id).innerHTML = `<div class="msg err">${esc(x.msg)}</div>`; return; }
+    fillVersions(); renderVersions(); });
+  const isExp = who()==='u-expert', vv = P.versions.filter(v=>v.status==='validating');
+  let h = '<h3>複核驗證中的版本</h3>';
+  if (!vv.length) h += '<p>目前沒有驗證中的版本。</p>';
+  else if (!isExp) h += `<p>只有地球物理專家可以複核。切換到「地球物理專家」身分試試；若以模型維護者身分複核自己登錄的版本，系統會拒絕。</p><button id="selfRev" class="ghost" type="button">以目前身分嘗試複核 ${esc(vv[0].id)}</button><div id="selfOut"></div>`;
+  else h += `<div class="f"><label for="rvT">複核對象</label><select id="rvT">${vv.map(v=>`<option>${esc(v.id)}</option>`).join('')}</select></div>
+    <p class="note">證據（模擬）：維護者以 Marmousi 跑的基準測試結果、與 v1 的設定差異。真實資料的 migration 成像在平台外產生，可上傳附在紀錄中。</p>
+    <div class="f"><label for="rvF">附件（成像結果，只記錄檔名）</label><input id="rvF" type="file"></div>
+    <div class="f"><label for="rvD">決定</label><select id="rvD"><option value="approve">採用：轉為已確立</option><option value="reject">退回：轉回草稿</option></select></div>
+    <div class="f"><label for="rvR">理由（必填）</label><textarea id="rvR" rows="3"></textarea></div>
+    <button id="rvGo" type="button">送出複核</button><div id="rvOut"></div>`;
+  $('rev').innerHTML = h;
+  $('revlog').innerHTML = P.reviews.length ? `<table class="stack"><thead><tr><th>編號</th><th>對象</th><th>複核者</th><th>決定</th><th>理由</th><th>附件</th></tr></thead><tbody>${P.reviews.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.target_type)}：${esc(r.target_id)}</td><td>${esc(C.USERS[r.reviewer].name)}</td><td>${r.decision==='approve'?'採用':r.decision==='migrated'?'遷移沿用（未複核）':'退回'}</td><td>${esc(r.reason)}</td><td>${esc(r.attachments.join('、')||'—')}</td></tr>`).join('')}</tbody></table>` : '<p class="note">尚無複核紀錄。v1 為遷移初始狀態，沒有正式複核紀錄。</p>';
+  const AL = {migrate_version:'遷移版本',register_version:'登錄版本',change_version_status:'變更版本狀態',review_version:'複核版本',review_result:'複核結果',register_dataset:'登錄資料集',submit_run:'送出作業',finish_run:'作業完成',submit_failed:'送出失敗',submit_unknown:'送出結果不明',reconcile_found:'對帳：查到同名作業',reconcile_not_found:'對帳：國網上沒有',run_failed:'作業失敗',run_interrupted:'作業中斷',sync_status:'狀態同步'};
+  $('audit').innerHTML = `<table class="stack"><thead><tr><th>#</th><th>誰</th><th>做了什麼</th><th>對象</th><th>狀態</th><th>理由</th></tr></thead><tbody>${P.audit.slice(-12).reverse().map(a=>`<tr><td>${a.seq}</td><td>${esc((C.USERS[a.actor]||{name:a.actor}).name)}</td><td>${esc(AL[a.action]||a.action)}</td><td>${esc(a.target)}</td><td>${esc(a.from||'—')} → ${esc(a.to)}</td><td>${esc(a.reason||'—')}</td></tr>`).join('')}</tbody></table>`;
+  const sb = $('selfRev'); if (sb) sb.onclick = () => { const x = C.review(P, who(), {type:'version',id:vv[0].id}, 'approve', '自評'); $('selfOut').innerHTML = `<div class="msg err">${esc(x.msg)}</div>`; };
+  const g = $('rvGo'); if (g) g.onclick = () => { const f = $('rvF').files[0];
+    const x = C.review(P, who(), {type:'version', id:$('rvT').value, attachments: f?[f.name]:[]}, $('rvD').value, $('rvR').value);
+    if (!x.ok) { $('rvOut').innerHTML = `<div class="msg err">${esc(x.msg)}</div>`; return; }
+    fillVersions(); renderVersions(); };
+}
+
+// 路由
+function show(){
+  const v = ['new-run','runs','versions'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'new-run';
+  ['new-run','runs','versions'].forEach(k => $('v-'+k).hidden = k!==v);
+  document.querySelectorAll('.metro a').forEach(a => a.toggleAttribute('aria-current', a.dataset.v===v) || (a.dataset.v===v && a.setAttribute('aria-current','page')));
+  document.querySelectorAll('.metro a').forEach(a => { if (a.dataset.v===v) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
+  if (v==='runs') renderRuns(); if (v==='versions') renderVersions(); if (v==='new-run') check();
+}
+addEventListener('hashchange', show);
+
+$('mStd').onclick = () => { adv=false; $('mStd').setAttribute('aria-pressed','true'); $('mAdv').setAttribute('aria-pressed','false'); $('adv').hidden=true; check(); };
+$('mAdv').onclick = () => { adv=true; $('mAdv').setAttribute('aria-pressed','true'); $('mStd').setAttribute('aria-pressed','false'); $('adv').hidden=false; check(); };
+document.querySelectorAll('#v-new-run select, #v-new-run input').forEach(e => e.addEventListener('input', check));
+$('who').addEventListener('change', () => show());
+$('mkS').onclick = () => { const c = C.buildConfig(P, input()); $('slurmTxt').textContent = C.slurmScript(c, 'preview'); $('slurm').hidden = false; };
+$('cpS').onclick = () => { try { navigator.clipboard.writeText($('slurmTxt').textContent).then(()=>$('cpS').textContent='已複製', ()=>$('cpS').textContent='請手動選取複製'); } catch(e) { $('cpS').textContent='請手動選取複製'; } };
+$('nGo').onclick = () => {
+  const t = $('nType').value;
+  const d = { id:$('nId').value.trim(), name:$('nName').value.trim(), type:t, has_truth:t==='synthetic', path:$('nPath').value.trim(), sha256:$('nSha').value.trim(),
+    conditions:{ n_shots:+$('nShots').value||null, grid:$('nGrid').value.trim()||null, geometry:$('nGeo').value } };
+  const x = C.registerDataset(P, who(), d);
+  if (!x.ok) { $('nOut').innerHTML = x.errors.map(e=>`<div class="msg err">${esc(e.msg)}</div>`).join(''); return; }
+  $('nOut').innerHTML = `<div class="msg ok">已登錄 ${esc(x.dataset.id)}，已選為本次資料集。</div>`;
+  fillDatasets(); $('ds').value = x.dataset.id; check();
+};
+$('go').onclick = () => {
+  const s = $('sc').value, scen = s==='engine'?{failAt:6,failType:'engine'}:s==='nan'?{failAt:3,failType:'nan'}:s==='oom'?{failAt:4,failType:'oom'}:s==='submit'?{submitFail:'rejected'}:s==='noresp_yes'?{submitFail:'no_response',actuallySubmitted:true}:s==='noresp_no'?{submitFail:'no_response',actuallySubmitted:false}:s==='integrity'?{remoteCodeSha:'sha256:changed-on-nano5'}:s==='down'?{platformDown:true}:s==='timeout'?{timeoutAt:8}:{};
+  const res = C.submit(P, who(), input(), scen, newKey());   // 每按一次送出產生一把新的 Idempotency-Key
+  if (!res.ok) { check(); return; }
+  sel = res.run.id; location.hash = 'runs'; show();
+};
+$('list').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ sel = b.dataset.id; renderRuns(); } });
+
+fillDatasets(); fillVersions(); gpuBars(); show();
+fetch('assets/curves_adam500.json').then(r=>r.json()).then(d=>{ curves=d; if (location.hash==='#runs') renderDetail(); }).catch(()=>{});
+}
+</script>
+</body>
+</html>
